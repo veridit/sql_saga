@@ -1,0 +1,35 @@
+---
+id: 4e3hxk
+title: "Coalesce an added stretch with its neighbour after column defaults fill it"
+state: todo
+type: feature
+priority: ""
+assignee: []
+labels: []
+group: ""
+rank: "zzzzzzzx"
+created: 2026-12-01
+updated: 2026-12-01
+---
+
+## Goal
+An added stretch is compared with its stored neighbour as it will be stored, column defaults included.
+
+## Purpose
+StatBus dbmsxy 1b (one merge per import job) leaves status_id out of the source when the file has no status column, and status_id gets its value from DEFAULT public.status_assigned_by_default(). Today the added stretch is compared with the omitted column as absent, so it never equals its neighbour (status 1) and the unit ends with two stretches holding the same values. StatBus regression tests 304 and 307 fail on this. Owner chose to fix it in sql_saga rather than have StatBus send the default explicitly.
+
+## Principle
+Fix the comparison at its definition: the planner compares the row as it will be stored. Do not special-case StatBus, do not require callers to pass defaulted columns. Columns the source omits on an UPDATE of an existing stretch keep the stored value as today (PATCH semantics unchanged). Both planners (SQL and PL/pgSQL, see js3wx3/y7hbe9) agree. Release as a new version after v1.15 so StatBus can pin it in postgres/Dockerfile.
+
+## Details
+Scope: temporal_merge inserts a stretch (an entity's new time outside its stored time, or a new entity) and the source omits a column the target fills from a column DEFAULT. Reproduction (from StatBus, rolled back; ~/ssb/statbus/tmp/r2/coalesce-proto3.sql and .log, also coalesce-proto.sql/2): target with status_id DEFAULT f() where f() returns 1. Merge 1 inserts entity [2023-01-01,2023-07-01) without status_id: stored status 1. Merge 2, MERGE_ENTITY_PATCH, source has the same id, name, other columns and the same provenance (edit_by_user_id, edit_at, edit_comment) for [2023-07-01,2023-10-01), still without status_id. Result: two rows [2023-01-01,2023-07-01) status 1 and [2023-07-01,2023-10-01) status 1. Expected: one row [2023-01-01,2023-10-01). When the source names status_id = 1 explicitly, they coalesce (coalesce-proto2.log). The default can be a stable function; evaluate it as INSERT would. Also cover MERGE_ENTITY_UPSERT, the *_FOR_PORTION_OF modes, and a stretch that fills a gap between two stored stretches.
+
+## Depends on
+
+## Acceptance
+- [ ] A regression test, red on v1.15 and green after: an added adjacent stretch whose omitted column is filled from a DEFAULT coalesces with an equal stored neighbour, for MERGE_ENTITY_PATCH and MERGE_ENTITY_UPSERT, on both planners
+- [ ] A stretch whose default differs from the neighbour stays a separate stretch (test)
+- [ ] PATCH of an existing stretch with an omitted column keeps the stored value (existing tests stay green; full suite green in CI)
+- [ ] Released as a tagged version after v1.15; the tag and its notes name this fix, and the StatBus coordinator (rabbit, dbmsxy) is told the tag
+
+## Notes
