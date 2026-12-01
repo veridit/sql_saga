@@ -1,15 +1,18 @@
 ---
 id: 4e3hxk
 title: "Coalesce an added stretch with its neighbour after column defaults fill it"
-state: todo
+state: "doing"
 type: feature
 priority: ""
-assignee: []
+assignee: ["sabertooth"]
 labels: []
 group: ""
 rank: "zzzzzzzx"
 created: 2026-12-01
 updated: 2026-12-01
+doing_since: "2026-12-01T22:11"
+stage: "active"
+model: "claude-opus"
 ---
 
 ## Goal
@@ -33,3 +36,7 @@ Scope: temporal_merge inserts a stretch (an entity's new time outside its stored
 - [ ] Released as a tagged version after v1.15; the tag and its notes name this fix, and the StatBus coordinator (rabbit, dbmsxy) is told the tag
 
 ## Notes
+
+
+## History
+- 2026-12-01T22:11 todo -> doing/active (take)
