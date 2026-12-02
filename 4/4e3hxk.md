@@ -33,7 +33,7 @@ Scope: temporal_merge inserts a stretch (an entity's new time outside its stored
 - [x] A regression test, red on v1.15 and green after: an added adjacent stretch whose omitted column is filled from a DEFAULT coalesces with an equal stored neighbour, for MERGE_ENTITY_PATCH and MERGE_ENTITY_UPSERT, on both planners
 - [x] A stretch whose default differs from the neighbour stays a separate stretch (test)
 - [x] PATCH of an existing stretch with an omitted column keeps the stored value (existing tests stay green; full suite green in CI)
-- [ ] Released as a tagged version after v1.15; the tag and its notes name this fix, and the StatBus coordinator (rabbit, dbmsxy) is told the tag
+- [x] Released as a tagged version after v1.15; the tag and its notes name this fix, and the StatBus coordinator (rabbit, dbmsxy) is told the tag
 
 ## Notes
 
@@ -42,5 +42,6 @@ check 1: 2f4657e: test 169 (5 source shapes incl. absent column and NULL column,
 check 2: Test 169 stored='other' (status 2): new time takes default 1 and stays its own stretch [2023-07-01,...) between the 2-stretches, both planners.
 Design: C helper sql_saga.__internal_column_defaults(oid,text[]) evaluates the bound DEFAULT exprs (build_column_default, skips volatile and columns the caller may not INSERT) as the caller; both planners give new time (no covering target piece) those values for defaulted data columns the source leaves without a value, before hashing. Native reads them lazily once per merge. Bench 112 same session: no change (SEED 8.07-8.23 vs 8.08-8.21 s). Side findings filed as kgv6rm.
 check 3: CI 46779333744 on 2f4657e green, 21/21 jobs (Tests incl. 060 PATCH scenarios, PL/pgSQL 153/153, restore, 16 upgrade baselines). Local: fast 154/154, PL/pgSQL 153/153, upgrade matrix 16/16 GREEN 6,589 checks, restore 24/24.
+check 4: Tag v1.16 (annotated 'sql_saga 1.16') at 2f4657e, pushed; release notes in todo.md (71dc... next commit) and doc/upgrade.md 'What changes in 1.16' name this fix; archive builds byte-identical to install (sha 0925a5b5..., f18de9d9...). Cross-swarm DM sent to rabbit 2026-12-02 01:22 UTC with tag, change, Dockerfile pin, 304/307 expectation, and kgv6rm caveat.
 ## History
 - 2026-12-01T22:11 todo -> doing/active (take)
