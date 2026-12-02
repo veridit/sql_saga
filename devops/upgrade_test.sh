@@ -3343,10 +3343,13 @@ else
             "$(q "$HARDU" "SELECT CASE WHEN to_regprocedure('$helper') IS NULL THEN 'missing' ELSE 'exists|' || CASE WHEN EXISTS (SELECT FROM pg_proc AS p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) AS a WHERE p.oid = to_regprocedure('$helper') AND a.grantee = 0 AND a.privilege_type = 'EXECUTE') THEN 'public' ELSE 'denied' END END")"
     done
     # Fixed allowlist: private helpers new since the baseline that are PUBLIC by reviewed design (sql/117
-    # integrity_v11_public_function: the two 1.3 current-view clock helpers, and on 1.0 the seven 1.1 history
-    # helpers). Any other new PUBLIC private helper fails.
+    # integrity_v11_public_function: the two 1.3 current-view clock helpers, the 1.16 column defaults helper of both
+    # temporal_merge planners (hug 4e3hxk), and on 1.0 the seven 1.1 history helpers). Any other new PUBLIC private
+    # helper fails.
     NEW_PUBLIC_HELPERS="sql_saga.__internal_current_view_clock(oid)
 sql_saga.__internal_current_view_now(oid,regtype)"
+    if ! version_lt "$NEW_VERSION" 1.16 && version_lt "$BASELINE_VERSION" 1.16; then NEW_PUBLIC_HELPERS="$NEW_PUBLIC_HELPERS
+sql_saga.__internal_column_defaults(oid,text[])"; fi
     [ "$BASELINE_VERSION" = 1.0 ] && NEW_PUBLIC_HELPERS="$NEW_PUBLIC_HELPERS
 sql_saga.__internal_deny_history(oid)
 sql_saga.__internal_history_copy_name(name)
@@ -3819,6 +3822,32 @@ INSERT INTO ab_src VALUES (1, 1, 'b', '2023-01-01', '2026-01-01');"
     assert_integrity "$ABS_DB"
 fi
 
+# 1.16: new time takes the column defaults its INSERT stores, so it coalesces with an equal stored neighbour, on both
+# planners (hug 4e3hxk, StatBus dbmsxy). Before, a column the source does not give was compared as absent, so the
+# added stretch never equalled its neighbour and the entity ended with two stretches holding the same values.
+if ! version_lt "$NEW_VERSION" 1.16; then
+    section "$BASELINE_VERSION new time takes column defaults and coalesces after the update to $NEW_VERSION" "expected RED"
+    ND_DB=${PREFIX}_newdefault116
+    v13_db "$ND_DB" "CREATE TABLE nd_status (id integer PRIMARY KEY, by_default boolean NOT NULL);
+INSERT INTO nd_status VALUES (1, true), (2, false);
+CREATE FUNCTION nd_default_status() RETURNS integer LANGUAGE sql STABLE AS \$\$ SELECT s.id FROM public.nd_status AS s WHERE s.by_default \$\$;
+CREATE TABLE nd (id integer NOT NULL, name text NOT NULL, status_id integer NOT NULL DEFAULT nd_default_status(), valid_range daterange NOT NULL, valid_from date, valid_until date);
+SELECT sql_saga.add_era('nd', 'valid_range', valid_from_column_name => 'valid_from', valid_until_column_name => 'valid_until');
+SELECT sql_saga.add_unique_key('nd', ARRAY['id']::name[], key_type => 'primary');
+INSERT INTO nd (id, name, valid_from, valid_until) VALUES (1, 'a', '2023-01-01', '2023-07-01');
+CREATE TABLE nd_src (row_id integer, id integer, name text, valid_from date, valid_until date);
+INSERT INTO nd_src VALUES (1, 1, 'a', '2023-07-01', '2023-10-01');"
+    v13_restart "$ND_DB"
+    check "update succeeds" "" "$(q "$ND_DB" "ALTER EXTENSION sql_saga UPDATE TO '$NEW_VERSION'" | grep -m1 '^ERROR')"
+    for ND_PLANNER in false true; do
+        ND_MERGE="SET sql_saga.temporal_merge.use_plpgsql_planner = $ND_PLANNER; BEGIN; CALL sql_saga.temporal_merge(target_table => 'nd', source_table => 'nd_src', mode => 'MERGE_ENTITY_PATCH'); SELECT string_agg(name || '/' || status_id || ' ' || valid_from || '..' || valid_until, ', ' ORDER BY valid_from) FROM nd; ROLLBACK"
+        check "use_plpgsql_planner=$ND_PLANNER: the added stretch takes status 1 and joins its neighbour" \
+            "a/1 2023-01-01..2023-10-01" \
+            "$(q "$ND_DB" "$ND_MERGE" | grep -v '^\(SET\|BEGIN\|CALL\|ROLLBACK\)$' | tail -1)"
+    done
+    assert_integrity "$ND_DB"
+fi
+
 # 1.14: a disabled era synchronization trigger (valid_from/valid_until stop following the range column) refuses the
 # update by name, with its repair; the preflight lists it. Before, check_integrity said nothing.
 if ! version_lt "$NEW_VERSION" 1.14; then
@@ -3956,6 +3985,8 @@ else
         # 1.9 adds the provenance row trigger (PUBLIC, it runs as the writer) and set_era_provenance_columns (PUBLIC
         # where the database's default privileges give it, as for every public management function).
         if ! version_lt "$NEW_VERSION" 1.9 && version_lt "$BASELINE_VERSION" 1.9; then NEW_ROUTINES="$NEW_ROUTINES sql_saga.provenance_trigger() sql_saga.set_era_provenance_columns(regclass,name,name[])"; fi
+        # 1.16 adds the column defaults helper both temporal_merge planners call as the merging role (hug 4e3hxk).
+        if ! version_lt "$NEW_VERSION" 1.16 && version_lt "$BASELINE_VERSION" 1.16; then NEW_ROUTINES="$NEW_ROUTINES sql_saga.__internal_column_defaults(oid,text[])"; fi
         # 1.9 replaces add_era's 13-argument signature by the 14-argument one (provenance_columns); a pristine
         # baseline's entries move to the new signature unchanged (the update refuses any other privilege set).
         if ! version_lt "$NEW_VERSION" 1.9 && version_lt "$BASELINE_VERSION" 1.9; then

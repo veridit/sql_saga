@@ -38,6 +38,7 @@ pub fn sweep_line_plan(
     source_rows: Vec<SourceRow>,
     target_rows: Vec<TargetRow>,
     ctx: &PlannerContext,
+    defaults: &NewTimeDefaults,
 ) -> Vec<PlanRow> {
     // Phase 1: Entity correlation — match source rows to target entities
     let matched_sources = correlate_entities(&source_rows, &target_rows, ctx);
@@ -116,7 +117,7 @@ pub fn sweep_line_plan(
         let segments = build_atomic_segments(group, &active_sources, ctx);
 
         // Payload resolution
-        let resolved = resolve_payloads(segments, &active_sources, &group.target_rows, ctx);
+        let resolved = resolve_payloads(segments, &active_sources, &group.target_rows, ctx, defaults);
 
         // Coalescing
         let coalesced = coalesce_segments(resolved, ctx);
@@ -862,6 +863,7 @@ fn resolve_payloads(
     active_sources: &[&MatchedSourceRow],
     target_rows: &[TargetRow],
     ctx: &PlannerContext,
+    defaults: &NewTimeDefaults,
 ) -> Vec<ResolvedSegment> {
     let is_numeric = ctx.era.range_subtype_category == 'N';
     let mut resolved = Vec::with_capacity(segments.len());
@@ -909,6 +911,24 @@ fn resolve_payloads(
         let data_payload = match (data_payload, covering_target) {
             (Some(mut p), None) if !entity_nk.is_empty() => {
                 for (col, v) in &entity_nk {
+                    if p.get(col).map_or(true, |x| x.is_null()) {
+                        p.insert(col.clone(), v.clone());
+                    }
+                }
+                Some(p)
+            }
+            (p, _) => p,
+        };
+        // New time is compared with the pieces beside it as it will be stored (hug 4e3hxk): a column with a DEFAULT
+        // that the source leaves without a value takes the value its INSERT stores. The executor inserts the payload,
+        // so planned and stored agree. A volatile default is not here; the INSERT draws it per row. The *_FOR_PORTION_OF
+        // modes never add time.
+        let data_payload = match (data_payload, covering_target) {
+            (Some(mut p), None)
+                if !ctx.mode.is_for_portion_of()
+                    && defaults.columns.iter().any(|c| p.get(c).map_or(true, |x| x.is_null())) =>
+            {
+                for (col, v) in defaults.values() {
                     if p.get(col).map_or(true, |x| x.is_null()) {
                         p.insert(col.clone(), v.clone());
                     }

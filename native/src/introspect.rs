@@ -20,6 +20,8 @@ pub struct IntrospectionResult {
     /// Map of target column name → whether the column is NOT NULL (attnotnull).
     /// Used for partition-by-NULL optimization in parameterized target filters.
     pub target_col_notnull: std::collections::HashMap<String, bool>,
+    /// Target columns with a DEFAULT (not identity, not generated), in column order (hug 4e3hxk).
+    pub target_defaulted_cols: Vec<String>,
     /// Natural keys with mutually exclusive columns (hug bjd8v7): (key name, its columns the source carries), in key
     /// name order, only those with two or more such columns.
     pub xor_sets: Vec<(String, Vec<String>)>,
@@ -216,6 +218,22 @@ pub fn introspect_all(
             .into_iter()
             .collect();
 
+        // 6b. Columns with a DEFAULT, which new time takes when the source gives no value (hug 4e3hxk).
+        let defaulted_query = format!(
+            "SELECT COALESCE(array_agg(a.attname::text ORDER BY a.attnum), '{{}}'::text[]) \
+             FROM pg_attribute a \
+             WHERE a.attrelid = {}::oid AND a.attnum > 0 AND NOT a.attisdropped \
+             AND a.attidentity = '' AND a.attgenerated = '' AND a.atthasdef",
+            target_oid
+        );
+        let target_defaulted_cols: Vec<String> = client
+            .select(&defaulted_query, None, &[])
+            .map_err(|e| format!("SPI error: {e}"))?
+            .first()
+            .get_one::<Vec<String>>()
+            .map_err(|e| format!("{e}"))?
+            .unwrap_or_default();
+
         // 7. Natural keys with mutually exclusive columns (hug bjd8v7), as the PL/pgSQL planner reads them.
         let xor_query = format!(
             "SELECT uk.unique_key_name::text, \
@@ -253,6 +271,7 @@ pub fn introspect_all(
             source_col_types,
             exclude_if_null_columns,
             target_col_notnull,
+            target_defaulted_cols,
         })
     })
 }

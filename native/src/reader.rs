@@ -1147,3 +1147,48 @@ pub fn resolve_table_name(table_oid: pg_sys::Oid) -> Result<String, String> {
     .ok_or_else(|| "Could not resolve table name".to_string())
 }
 
+
+/// The values new time takes for the target data columns the source does not give (hug 4e3hxk): each column's
+/// DEFAULT as its INSERT would store it, evaluated now as the calling role by sql_saga.__internal_column_defaults
+/// (src/sql_saga.c), which leaves out volatile defaults (the INSERT draws them per row) and columns the role may not
+/// insert. Each value is read like a target column (its type's text output through parse_typed_value), so it compares
+/// equal to the same value on a stored piece. Called per merge for the columns some source row leaves without a value,
+/// and only once the sweep meets new time: a default may read tables (a stable function), so it is never cached.
+pub fn read_new_time_defaults(
+    state: &CachedState,
+    columns: &[String],
+) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let mut defaults = serde_json::Map::new();
+    if columns.is_empty() {
+        return Ok(defaults);
+    }
+    let types: HashMap<&str, &str> = state
+        .target_col_layout
+        .iter()
+        .map(|cm| (cm.col_name.as_str(), cm.pg_type.as_str()))
+        .collect();
+    Spi::connect(|client| {
+        use pgrx::datum::DatumWithOid;
+        let args: Vec<DatumWithOid> = vec![
+            DatumWithOid::from(state.target_oid),
+            DatumWithOid::from(columns.to_vec()),
+        ];
+        let table = client
+            .select(
+                "SELECT d.column_name::text, d.value_text FROM sql_saga.__internal_column_defaults($1, $2) AS d",
+                None,
+                &args,
+            )
+            .map_err(|e| format!("SPI error reading column defaults: {e}"))?;
+        for row in table {
+            let name: Option<String> = row.get::<String>(1).map_err(|e| format!("{e}"))?;
+            let value: Option<String> = row.get::<String>(2).map_err(|e| format!("{e}"))?;
+            if let Some(name) = name {
+                let pg_type = types.get(name.as_str()).copied().unwrap_or("text");
+                let v = value.map_or(serde_json::Value::Null, |t| parse_typed_value(t, pg_type));
+                defaults.insert(name, v);
+            }
+        }
+        Ok(defaults)
+    })
+}

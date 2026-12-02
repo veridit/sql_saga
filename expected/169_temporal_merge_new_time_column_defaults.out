@@ -1,0 +1,103 @@
+\set ECHO none
+\set QUIET 0
+\set VERBOSITY terse
+\echo '==== The native planner (the reference): name/status/note per piece'
+==== The native planner (the reference): name/status/note per piece
+\echo '-- Stored A/1/none [2023-01-01,2023-07-01) and A/1/none [2024-01-01,2024-07-01); the source gives no status or note.'
+-- Stored A/1/none [2023-01-01,2023-07-01) and A/1/none [2024-01-01,2024-07-01); the source gives no status or note.
+\echo '-- MERGE_ENTITY_* modes: the new time takes status 1 and note none from the defaults and joins its neighbours.'
+-- MERGE_ENTITY_* modes: the new time takes status 1 and note none from the defaults and joins its neighbours.
+\echo '-- *_FOR_PORTION_OF modes: they never add time, so the stored stretches stay as they are.'
+-- *_FOR_PORTION_OF modes: they never add time, so the stored stretches stay as they are.
+SELECT source, mode, pieces FROM result WHERE planner = 'native' AND stored = 'default' ORDER BY source, mode;
+       source       |          mode          |                               pieces                               
+--------------------+------------------------+--------------------------------------------------------------------
+ absent_adjacent    | MERGE_ENTITY_PATCH     | A/1/none [2023-01-01,2023-10-01), A/1/none [2024-01-01,2024-07-01)
+ absent_adjacent    | MERGE_ENTITY_REPLACE   | A/1/none [2023-01-01,2023-10-01), A/1/none [2024-01-01,2024-07-01)
+ absent_adjacent    | MERGE_ENTITY_UPSERT    | A/1/none [2023-01-01,2023-10-01), A/1/none [2024-01-01,2024-07-01)
+ absent_adjacent    | PATCH_FOR_PORTION_OF   | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_adjacent    | REPLACE_FOR_PORTION_OF | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_adjacent    | UPDATE_FOR_PORTION_OF  | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_gap         | MERGE_ENTITY_PATCH     | A/1/none [2023-01-01,2024-07-01)
+ absent_gap         | MERGE_ENTITY_REPLACE   | A/1/none [2023-01-01,2024-07-01)
+ absent_gap         | MERGE_ENTITY_UPSERT    | A/1/none [2023-01-01,2024-07-01)
+ absent_gap         | PATCH_FOR_PORTION_OF   | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_gap         | REPLACE_FOR_PORTION_OF | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_gap         | UPDATE_FOR_PORTION_OF  | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_span        | MERGE_ENTITY_PATCH     | A/1/none [2023-01-01,2024-07-01)
+ absent_span        | MERGE_ENTITY_REPLACE   | A/1/none [2023-01-01,2024-07-01)
+ absent_span        | MERGE_ENTITY_UPSERT    | A/1/none [2023-01-01,2024-07-01)
+ absent_span        | PATCH_FOR_PORTION_OF   | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_span        | REPLACE_FOR_PORTION_OF | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ absent_span        | UPDATE_FOR_PORTION_OF  | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | MERGE_ENTITY_PATCH     | A/1/none [2023-01-01,2023-10-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | MERGE_ENTITY_REPLACE   | A/1/none [2023-01-01,2023-10-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | MERGE_ENTITY_UPSERT    | A/1/none [2023-01-01,2023-10-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | PATCH_FOR_PORTION_OF   | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | REPLACE_FOR_PORTION_OF | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | UPDATE_FOR_PORTION_OF  | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_gap      | MERGE_ENTITY_PATCH     | A/1/none [2023-01-01,2024-07-01)
+ null_cols_gap      | MERGE_ENTITY_REPLACE   | A/1/none [2023-01-01,2024-07-01)
+ null_cols_gap      | MERGE_ENTITY_UPSERT    | A/1/none [2023-01-01,2024-07-01)
+ null_cols_gap      | PATCH_FOR_PORTION_OF   | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_gap      | REPLACE_FOR_PORTION_OF | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+ null_cols_gap      | UPDATE_FOR_PORTION_OF  | A/1/none [2023-01-01,2023-07-01), A/1/none [2024-01-01,2024-07-01)
+(30 rows)
+
+\echo '-- Stored A/2/none: the default status 1 differs from the stored 2, so the new time is a stretch of its own.'
+-- Stored A/2/none: the default status 1 differs from the stored 2, so the new time is a stretch of its own.
+SELECT source, mode, pieces FROM result WHERE planner = 'native' AND stored = 'other' ORDER BY source, mode;
+       source       |          mode          |                                                pieces                                                
+--------------------+------------------------+------------------------------------------------------------------------------------------------------
+ absent_adjacent    | MERGE_ENTITY_PATCH     | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2023-10-01), A/2/none [2024-01-01,2024-07-01)
+ absent_adjacent    | MERGE_ENTITY_REPLACE   | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2023-10-01), A/2/none [2024-01-01,2024-07-01)
+ absent_adjacent    | MERGE_ENTITY_UPSERT    | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2023-10-01), A/2/none [2024-01-01,2024-07-01)
+ absent_adjacent    | PATCH_FOR_PORTION_OF   | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_adjacent    | REPLACE_FOR_PORTION_OF | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_adjacent    | UPDATE_FOR_PORTION_OF  | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_gap         | MERGE_ENTITY_PATCH     | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ absent_gap         | MERGE_ENTITY_REPLACE   | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ absent_gap         | MERGE_ENTITY_UPSERT    | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ absent_gap         | PATCH_FOR_PORTION_OF   | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_gap         | REPLACE_FOR_PORTION_OF | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_gap         | UPDATE_FOR_PORTION_OF  | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_span        | MERGE_ENTITY_PATCH     | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ absent_span        | MERGE_ENTITY_REPLACE   | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ absent_span        | MERGE_ENTITY_UPSERT    | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ absent_span        | PATCH_FOR_PORTION_OF   | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_span        | REPLACE_FOR_PORTION_OF | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ absent_span        | UPDATE_FOR_PORTION_OF  | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | MERGE_ENTITY_PATCH     | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2023-10-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | MERGE_ENTITY_REPLACE   | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2023-10-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | MERGE_ENTITY_UPSERT    | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2023-10-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | PATCH_FOR_PORTION_OF   | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | REPLACE_FOR_PORTION_OF | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_adjacent | UPDATE_FOR_PORTION_OF  | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_gap      | MERGE_ENTITY_PATCH     | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_gap      | MERGE_ENTITY_REPLACE   | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_gap      | MERGE_ENTITY_UPSERT    | A/2/none [2023-01-01,2023-07-01), A/1/none [2023-07-01,2024-01-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_gap      | PATCH_FOR_PORTION_OF   | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_gap      | REPLACE_FOR_PORTION_OF | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+ null_cols_gap      | UPDATE_FOR_PORTION_OF  | A/2/none [2023-01-01,2023-07-01), A/2/none [2024-01-01,2024-07-01)
+(30 rows)
+
+\echo '==== The PL/pgSQL planner gives the same result for every case (no rows)'
+==== The PL/pgSQL planner gives the same result for every case (no rows)
+SELECT n.stored, n.source, n.mode, n.pieces AS native, p.pieces AS plpgsql
+FROM result AS n JOIN result AS p USING (stored, source, mode)
+WHERE n.planner = 'native' AND p.planner = 'plpgsql' AND n.pieces IS DISTINCT FROM p.pieces
+ORDER BY n.stored, n.source, n.mode;
+ stored | source | mode | native | plpgsql 
+--------+--------+------+--------+---------
+(0 rows)
+
+\echo '==== A volatile default is drawn per row: two new tickets, two refs'
+==== A volatile default is drawn per row: two new tickets, two refs
+TABLE volatile_result ORDER BY planner;
+ planner | tickets | distinct_refs 
+---------+---------+---------------
+ native  |       2 |             2
+ plpgsql |       2 |             2
+(2 rows)
+
+\set ECHO none

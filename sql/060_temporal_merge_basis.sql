@@ -1465,7 +1465,13 @@ CALL sql_saga.temporal_merge(
 );
 
 \echo '--- Planner: Actual Plan (from Orchestrator) ---'
-TABLE pg_temp.temporal_merge_plan ORDER BY plan_op_seq;
+-- New time carries the values its INSERT stores (hug 4e3hxk): created_at and updated_at are planned as now(), the
+-- transaction's timestamp, shown as a check because the value differs per run.
+SELECT plan_op_seq, statement_seq, row_ids, operation, update_effect, causal_id, is_new_entity, entity_keys, identity_keys,
+       lookup_keys, s_t_relation, b_a_relation, old_valid_from, old_valid_until, new_valid_from, new_valid_until,
+       old_valid_range, new_valid_range, data - ARRAY['created_at', 'updated_at'] AS data, feedback, trace, grouping_key,
+       (data->>'created_at')::timestamptz = now() AND (data->>'updated_at')::timestamptz = now() AS defaults_planned_as_now
+FROM pg_temp.temporal_merge_plan ORDER BY plan_op_seq;
 
 \echo '--- Orchestrator: Actual Feedback ---'
 SELECT * FROM pg_temp.temporal_merge_feedback;

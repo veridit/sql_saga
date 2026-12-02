@@ -2527,10 +2527,16 @@ CALL sql_saga.temporal_merge(
 );
 \echo '--- Planner: Actual Plan (from Orchestrator) ---'
 --- Planner: Actual Plan (from Orchestrator) ---
-TABLE pg_temp.temporal_merge_plan ORDER BY plan_op_seq;
- plan_op_seq | statement_seq | row_ids | operation | update_effect | causal_id | is_new_entity | entity_keys | identity_keys | lookup_keys | s_t_relation | b_a_relation | old_valid_from | old_valid_until | new_valid_from | new_valid_until | old_valid_range |     new_valid_range     |                                              data                                               | feedback | trace |  grouping_key  
--------------+---------------+---------+-----------+---------------+-----------+---------------+-------------+---------------+-------------+--------------+--------------+----------------+-----------------+----------------+-----------------+-----------------+-------------------------+-------------------------------------------------------------------------------------------------+----------+-------+----------------
-           1 |             1 | {801}   | INSERT    |               | 801       | t             | {"id": 40}  | {"id": 40}    | {}          |              |              |                |                 | 2024-01-01     | 2025-01-01      |                 | [2024-01-01,2025-01-01) | {"name": "Default Test", "employees": 10, "edit_comment": "Default Insert", "legal_unit_id": 1} |          |       | new_entity__40
+-- New time carries the values its INSERT stores (hug 4e3hxk): created_at and updated_at are planned as now(), the
+-- transaction's timestamp, shown as a check because the value differs per run.
+SELECT plan_op_seq, statement_seq, row_ids, operation, update_effect, causal_id, is_new_entity, entity_keys, identity_keys,
+       lookup_keys, s_t_relation, b_a_relation, old_valid_from, old_valid_until, new_valid_from, new_valid_until,
+       old_valid_range, new_valid_range, data - ARRAY['created_at', 'updated_at'] AS data, feedback, trace, grouping_key,
+       (data->>'created_at')::timestamptz = now() AND (data->>'updated_at')::timestamptz = now() AS defaults_planned_as_now
+FROM pg_temp.temporal_merge_plan ORDER BY plan_op_seq;
+ plan_op_seq | statement_seq | row_ids | operation | update_effect | causal_id | is_new_entity | entity_keys | identity_keys | lookup_keys | s_t_relation | b_a_relation | old_valid_from | old_valid_until | new_valid_from | new_valid_until | old_valid_range |     new_valid_range     |                                              data                                               | feedback | trace |  grouping_key  | defaults_planned_as_now 
+-------------+---------------+---------+-----------+---------------+-----------+---------------+-------------+---------------+-------------+--------------+--------------+----------------+-----------------+----------------+-----------------+-----------------+-------------------------+-------------------------------------------------------------------------------------------------+----------+-------+----------------+-------------------------
+           1 |             1 | {801}   | INSERT    |               | 801       | t             | {"id": 40}  | {"id": 40}    | {}          |              |              |                |                 | 2024-01-01     | 2025-01-01      |                 | [2024-01-01,2025-01-01) | {"name": "Default Test", "employees": 10, "edit_comment": "Default Insert", "legal_unit_id": 1} |          |       | new_entity__40 | t
 (1 row)
 
 \echo '--- Orchestrator: Actual Feedback ---'

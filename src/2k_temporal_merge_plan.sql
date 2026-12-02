@@ -61,6 +61,7 @@ DECLARE
     v_lookup_columns TEXT[];
     -- Natural key columns outside the identity and primary key, carried per piece (hug 40nwvn).
     v_nk_data_cols TEXT[];
+    v_defaulted_data_cols TEXT[];
 
     --
     -- Other planner variables
@@ -2570,6 +2571,31 @@ BEGIN
                 v_resolver_from := 'resolved_atomic_segments_with_entity_nk';
                 -- New time (no target piece) takes the entity's values under the source's.
                 v_final_data_payload_expr := format($$CASE WHEN t_data_payload IS NULL AND (%1$s) IS NOT NULL THEN entity_nk_payload || (%1$s) ELSE (%1$s) END$$, v_final_data_payload_expr);
+            END IF;
+
+            -- New time is compared with the pieces beside it as it will be stored (hug 4e3hxk), as in the native planner:
+            -- a data column with a DEFAULT that the source leaves without a value takes the value its INSERT stores,
+            -- evaluated as the caller by sql_saga.__internal_column_defaults (src/sql_saga.c), which leaves out volatile
+            -- defaults. The uncorrelated subquery runs once per merge, when first needed. The *_FOR_PORTION_OF modes
+            -- never add time.
+            IF mode NOT IN ('UPDATE_FOR_PORTION_OF', 'PATCH_FOR_PORTION_OF', 'REPLACE_FOR_PORTION_OF', 'DELETE_FOR_PORTION_OF') THEN
+                SELECT array_agg(a.attname::text ORDER BY a.attnum)
+                INTO v_defaulted_data_cols
+                FROM pg_catalog.pg_attribute AS a
+                WHERE a.attrelid = target_table AND a.attnum > 0 AND NOT a.attisdropped AND a.atthasdef
+                  AND a.attidentity = '' AND a.attgenerated = ''
+                  AND a.attname NOT IN ('era_id', 'era_name')
+                  AND a.attname <> ALL(v_temporal_cols)
+                  AND a.attname <> ALL(v_original_entity_segment_key_cols)
+                  AND a.attname <> ALL(v_ephemeral_columns);
+                IF cardinality(v_defaulted_data_cols) > 0 THEN
+                    v_final_data_payload_expr := format($$CASE WHEN t_data_payload IS NULL AND (%1$s) IS NOT NULL
+                        THEN (%1$s) || ((SELECT COALESCE(pg_catalog.jsonb_object_agg(d.column_name, COALESCE(d.value_json, 'null'::jsonb)), '{}'::jsonb)
+                                         FROM sql_saga.__internal_column_defaults(%2$s::oid, %3$L::text[]) AS d)
+                                        - ARRAY(SELECT k.key FROM pg_catalog.jsonb_each(%1$s) AS k WHERE k.value <> 'null'::jsonb))
+                        ELSE (%1$s) END$$,
+                        v_final_data_payload_expr, target_table::oid, v_defaulted_data_cols);
+                END IF;
             END IF;
     
             -- CTE 15.5: resolved_atomic_segments_with_propagated_ids

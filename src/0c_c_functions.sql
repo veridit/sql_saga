@@ -120,6 +120,22 @@ LANGUAGE c STRICT STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp;
 
 GRANT EXECUTE ON FUNCTION sql_saga.__internal_current_view_clock(oid) TO PUBLIC;
 
+/*
+ * The non-volatile column defaults of a table, evaluated as the caller like the INSERT temporal_merge prepares (hug
+ * 4e3hxk): both planners give new time the values its INSERT would store, so it coalesces with an equal neighbour.
+ * Text as the column type's output (native planner), jsonb as to_jsonb (PL/pgSQL planner). SECURITY INVOKER; only
+ * columns the caller may INSERT are evaluated, volatile defaults never (the INSERT draws them per row). EXECUTE is
+ * granted to PUBLIC explicitly (also against default privileges that revoke it) because temporal_merge runs as
+ * whichever role calls it.
+ */
+CREATE OR REPLACE FUNCTION sql_saga.__internal_column_defaults(
+    table_oid oid, column_names text[], OUT column_name name, OUT value_text text, OUT value_json jsonb)
+RETURNS SETOF record
+AS 'sql_saga', 'column_defaults'
+LANGUAGE c STRICT STABLE SECURITY INVOKER;
+
+GRANT EXECUTE ON FUNCTION sql_saga.__internal_column_defaults(oid, text[]) TO PUBLIC;
+
 -- 1.4 (review finding F3): the API functions are SECURITY DEFINER and change user tables as the extension owner, so
 -- each first requires the role that called it (the outer user) to own the table, and a foreign key REFERENCES on the
 -- referenced table, as the native commands do. Private: only sql_saga's own functions call them.

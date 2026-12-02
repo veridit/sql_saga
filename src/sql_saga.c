@@ -31,7 +31,10 @@
 #include "catalog/namespace.h"
 #include "commands/event_trigger.h"
 #include "commands/trigger.h"
+#include "executor/executor.h"
 #include "executor/spi.h"
+#include "optimizer/optimizer.h"
+#include "utils/jsonfuncs.h"
 #include "utils/builtins.h"
 #include "utils/lsyscache.h"
 #include "utils/rel.h"
@@ -3407,6 +3410,102 @@ current_view_clock(PG_FUNCTION_ARGS)
 	clock = deparse_expression((Node *) lsecond(op->args), NIL, false, false);
 	relation_close(rel, AccessShareLock);
 	PG_RETURN_TEXT_P(cstring_to_text(clock));
+}
+
+/* ------------------------------------------------------------------------------------------------------------
+ * Column defaults of new time (hug 4e3hxk).
+ *
+ * temporal_merge compares new time (time no stored piece covers) with the pieces beside it as it will be stored, so
+ * a column the source does not give must carry the value its INSERT would give it: the column's DEFAULT (or its
+ * domain's). sql_saga.__internal_column_defaults evaluates, as the calling role, the defaults of the named columns
+ * of a table and returns each as text (the column type's output, as ::text gives it, which the native planner reads)
+ * and as jsonb (as to_jsonb gives it, which the PL/pgSQL planner compares). A volatile default (a sequence, random())
+ * is not returned: the INSERT draws it per row. The expression is the one PostgreSQL bound when the default was set,
+ * evaluated by the executor, never re-parsed. Only columns the caller may INSERT are evaluated: for any other column
+ * the INSERT the planner prepares is refused by PostgreSQL itself.
+ * ------------------------------------------------------------------------------------------------------------ */
+PG_FUNCTION_INFO_V1(column_defaults);
+
+Datum
+column_defaults(PG_FUNCTION_ARGS)
+{
+	ReturnSetInfo *rsinfo = (ReturnSetInfo *) fcinfo->resultinfo;
+	Oid			relid = PG_GETARG_OID(0);
+	ArrayType  *names = PG_GETARG_ARRAYTYPE_P(1);
+	Datum	   *name_datums;
+	bool	   *name_nulls;
+	int			n_names;
+	Relation	rel;
+	TupleDesc	tupdesc;
+	bool		table_insert;
+	EState	   *estate;
+	ExprContext *econtext;
+	int			i;
+
+	InitMaterializedSRF(fcinfo, 0);
+	deconstruct_array_builtin(names, TEXTOID, &name_datums, &name_nulls, &n_names);
+
+	rel = try_relation_open(relid, AccessShareLock);
+	if (rel == NULL)
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_TABLE),
+				 errmsg("sql_saga: table with OID %u does not exist", relid)));
+	tupdesc = RelationGetDescr(rel);
+	table_insert = pg_class_aclcheck(relid, GetUserId(), ACL_INSERT) == ACLCHECK_OK;
+	estate = CreateExecutorState();
+	econtext = GetPerTupleExprContext(estate);
+
+	for (i = 0; i < n_names; i++)
+	{
+		AttrNumber	attnum;
+		Form_pg_attribute att;
+		Node	   *expr;
+		ExprState  *exprstate;
+		Datum		value;
+		bool		isnull;
+		Datum		values[3];
+		bool		nulls[3] = {false, false, false};
+		Oid			typoutput;
+		bool		typisvarlena;
+		JsonTypeCategory tcategory;
+		Oid			outfuncoid;
+
+		if (name_nulls[i])
+			continue;
+		attnum = get_attnum(relid, TextDatumGetCString(name_datums[i]));
+		if (attnum <= 0)
+			continue;
+		att = TupleDescAttr(tupdesc, attnum - 1);
+		if (att->attisdropped || att->attgenerated != '\0' || att->attidentity != '\0')
+			continue;
+		if (!table_insert && pg_attribute_aclcheck(relid, attnum, GetUserId(), ACL_INSERT) != ACLCHECK_OK)
+			continue;
+		expr = build_column_default(rel, attnum);
+		if (expr == NULL || contain_volatile_functions(expr))
+			continue;
+
+		exprstate = ExecPrepareExpr((Expr *) expr, estate);
+		value = ExecEvalExprSwitchContext(exprstate, econtext, &isnull);
+		values[0] = NameGetDatum(&att->attname);
+		if (isnull)
+		{
+			nulls[1] = true;
+			nulls[2] = true;
+		}
+		else
+		{
+			getTypeOutputInfo(att->atttypid, &typoutput, &typisvarlena);
+			values[1] = CStringGetTextDatum(OidOutputFunctionCall(typoutput, value));
+			json_categorize_type(att->atttypid, true, &tcategory, &outfuncoid);
+			values[2] = datum_to_jsonb(value, tcategory, outfuncoid);
+		}
+		tuplestore_putvalues(rsinfo->setResult, rsinfo->setDesc, values, nulls);
+		ResetExprContext(econtext);
+	}
+
+	FreeExecutorState(estate);
+	relation_close(rel, AccessShareLock);
+	return (Datum) 0;
 }
 
 /*

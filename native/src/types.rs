@@ -592,4 +592,34 @@ pub struct CachedState {
     /// Fingerprint of the source and target schema (fingerprint.rs), used to detect when
     /// either structure changes, including DDL rolled back or committed by another session.
     pub source_cols_hash: u64,
+    /// The target table, for evaluating its column defaults (hug 4e3hxk).
+    pub target_oid: pgrx::pg_sys::Oid,
+    /// Target data columns that have a DEFAULT: new time the source gives no value for takes it.
+    pub defaulted_cols: Vec<String>,
+}
+
+/// The column defaults new time takes (hug 4e3hxk), read at most once per merge and only when needed: the sweep stays
+/// free of SPI, and a merge that adds no time evaluates no default.
+pub struct NewTimeDefaults<'a> {
+    /// Target data columns with a DEFAULT.
+    pub columns: Vec<String>,
+    load: Box<dyn Fn(&[String]) -> serde_json::Map<String, serde_json::Value> + 'a>,
+    values: std::cell::OnceCell<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl<'a> NewTimeDefaults<'a> {
+    pub fn new(
+        columns: Vec<String>,
+        load: impl Fn(&[String]) -> serde_json::Map<String, serde_json::Value> + 'a,
+    ) -> Self {
+        NewTimeDefaults { columns, load: Box::new(load), values: std::cell::OnceCell::new() }
+    }
+
+    pub fn none() -> Self {
+        NewTimeDefaults::new(Vec::new(), |_| serde_json::Map::new())
+    }
+
+    pub fn values(&self) -> &serde_json::Map<String, serde_json::Value> {
+        self.values.get_or_init(|| (self.load)(&self.columns))
+    }
 }

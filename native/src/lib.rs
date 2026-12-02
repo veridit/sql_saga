@@ -266,6 +266,15 @@ fn temporal_merge_plan_native(
             target_ident: templates.target_ident,
             source_sql_template: templates.source_sql_template,
             target_sql_template: templates.target_sql_template,
+            // New time takes the DEFAULT of a data column (hug 4e3hxk); identity, key and ephemeral columns are filled
+            // by the executor's INSERT as before.
+            defaulted_cols: result
+                .target_defaulted_cols
+                .iter()
+                .filter(|c| templates.target_col_layout.iter().any(|cm| &cm.col_name == *c && cm.category == types::ColCategory::Data))
+                .cloned()
+                .collect(),
+            target_oid: target_table,
             source_col_layout: templates.source_col_layout,
             target_col_layout: templates.target_col_layout,
             target_filter_params: templates.target_filter_params,
@@ -342,7 +351,10 @@ fn temporal_merge_plan_native(
     }
 
     // Phase 3: Sweep-line planning
-    let plan_rows = sweep::sweep_line_plan(source_rows, target_rows, &state.ctx);
+    let defaults = types::NewTimeDefaults::new(state.defaulted_cols.clone(), |cols| {
+        reader::read_new_time_defaults(&state, cols).unwrap_or_else(|e| pgrx::error!("{}", e))
+    });
+    let plan_rows = sweep::sweep_line_plan(source_rows, target_rows, &state.ctx, &defaults);
     let t_sweep = Instant::now();
 
     // Phase 4: Insert into pg_temp.temporal_merge_plan

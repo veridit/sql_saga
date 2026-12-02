@@ -101,6 +101,26 @@ stops at an older release; a later plain update continues from there. Exercise
 application reads and writes before reopening writers. Repeat for every database
 that contains the extension.
 
+## What changes in 1.16
+
+1.16 changes what `temporal_merge` writes for columns the source does not give. The update
+has no catalog change and nothing to prepare.
+
+**A column the source does not have keeps the target's value, in every mode.** A column
+the source has and sets to NULL is a value: UPSERT and REPLACE write it, PATCH keeps the
+target's. Before, the PL/pgSQL planner cleared target values under REPLACE and
+`DELETE_MISSING_TIMELINE` and refused a source without the natural key column.
+
+**New time takes the column defaults its INSERT stores.** Time no stored piece covers is
+compared with the pieces beside it as it will be stored: a column with a DEFAULT that the
+source leaves without a value takes that default, so an added stretch equal to its
+neighbour joins it instead of becoming a second stretch with the same values. Before, a
+nullable column with a DEFAULT was stored NULL on new time, and a NOT NULL one got its
+default only after the comparison, so the stretches stayed apart. A volatile default (a
+sequence, `random()`) is still drawn by the INSERT, per row. The defaults are evaluated as
+the role running the merge, by the new helper `sql_saga.__internal_column_defaults`, which
+PUBLIC may execute (SECURITY INVOKER, columns the caller may INSERT only).
+
 ## What changes in 1.15
 
 1.15 is about `temporal_merge` giving the right result. Every item below changes what a

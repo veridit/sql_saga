@@ -210,11 +210,15 @@ SELECT integrity_g4.valid('complete inventory baseline');
 -- 1.9 (provenance columns, doc/design/provenance.md): add_era gained a trailing provenance_columns name[] (DEFAULT
 -- NULL, so every earlier call form still works), and set_era_provenance_columns is new, a caller-recording trampoline
 -- like set_era_ephemeral_columns.
+-- 1.16 (hug 4e3hxk): __internal_column_defaults(oid, text[]). temporal_merge runs as whichever role calls it, and both
+-- planners call it to give new time the column defaults its INSERT stores, so PUBLIC must be able to execute it. It is
+-- SECURITY INVOKER, evaluates only non-volatile defaults of columns the caller may INSERT, and changes nothing.
 CREATE TEMP TABLE integrity_v11_public_function (identity text PRIMARY KEY) ON COMMIT DROP;
 INSERT INTO integrity_v11_public_function VALUES
 ('__find_or_create_fk_index(p_fk_table_oid regclass, p_fk_column_names name[], p_fk_era_row sql_saga.era, p_type sql_saga.fg_type, p_create_index boolean)'),
 ('__internal_check_history_columns(table_oid oid, history_table_oid oid, without_columns name[])'),
 ('__internal_column_type_sql(type_oid oid, typmod integer, collation_oid oid)'),
+('__internal_column_defaults(table_oid oid, column_names text[], OUT column_name name, OUT value_text text, OUT value_json jsonb)'),
 ('__internal_current_view_clock(view_oid oid)'),
 ('__internal_current_view_now(view_oid oid, range_subtype regtype)'),
 ('__internal_deny_history(table_oid oid)'),
