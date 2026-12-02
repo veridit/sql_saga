@@ -30,7 +30,7 @@ Scope: temporal_merge inserts a stretch (an entity's new time outside its stored
 ## Depends on
 
 ## Acceptance
-- [ ] A regression test, red on v1.15 and green after: an added adjacent stretch whose omitted column is filled from a DEFAULT coalesces with an equal stored neighbour, for MERGE_ENTITY_PATCH and MERGE_ENTITY_UPSERT, on both planners
+- [x] A regression test, red on v1.15 and green after: an added adjacent stretch whose omitted column is filled from a DEFAULT coalesces with an equal stored neighbour, for MERGE_ENTITY_PATCH and MERGE_ENTITY_UPSERT, on both planners
 - [ ] A stretch whose default differs from the neighbour stays a separate stretch (test)
 - [ ] PATCH of an existing stretch with an omitted column keeps the stored value (existing tests stay green; full suite green in CI)
 - [ ] Released as a tagged version after v1.15; the tag and its notes name this fix, and the StatBus coordinator (rabbit, dbmsxy) is told the tag
@@ -38,5 +38,6 @@ Scope: temporal_merge inserts a stretch (an entity's new time outside its stored
 ## Notes
 
 
+check 1: 2f4657e: test 169 (5 source shapes incl. absent column and NULL column, adjacent/gap/span, MERGE_ENTITY_PATCH/UPSERT/REPLACE and *_FOR_PORTION_OF, both planners) red on master (added stretch stored apart, note NULL), green after; native and PL/pgSQL agree (0 rows). Upgrade gate red on 1.15 code (both planners: 'a/1 ..07-01, a/1 07-01..'), green on 1.16.
 ## History
 - 2026-12-01T22:11 todo -> doing/active (take)
