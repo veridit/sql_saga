@@ -3509,6 +3509,103 @@ column_defaults(PG_FUNCTION_ARGS)
 }
 
 /*
+ * The DEFAULT of one column, evaluated per call as the bound expression (hug kgv6rm). temporal_merge's INSERT of new time
+ * calls sql_saga.__internal_column_default(table, column, NULL::<column type>) for a column its payload does not give,
+ * so a volatile default (a sequence, random()) is drawn per row like a plain INSERT draws it, and the expression is
+ * never re-parsed from text under some search_path. VOLATILE; the prepared expression is cached per call site
+ * (fn_extra) for the query. Only a column the caller may INSERT; a column without a DEFAULT gives NULL. The third
+ * argument only fixes the result type (anyelement).
+ */
+typedef struct ColumnDefaultCache
+{
+	Oid			relid;
+	char		colname[NAMEDATALEN];
+	ExprState  *exprstate;		/* NULL: no default */
+	EState	   *estate;
+	int16		typlen;
+	bool		typbyval;
+} ColumnDefaultCache;
+
+PG_FUNCTION_INFO_V1(column_default);
+
+Datum
+column_default(PG_FUNCTION_ARGS)
+{
+	Oid			relid;
+	char	   *colname;
+	ColumnDefaultCache *cache = (ColumnDefaultCache *) fcinfo->flinfo->fn_extra;
+	ExprContext *econtext;
+	Datum		value;
+	bool		isnull;
+
+	if (PG_ARGISNULL(0) || PG_ARGISNULL(1))
+		PG_RETURN_NULL();
+	relid = PG_GETARG_OID(0);
+	colname = text_to_cstring(PG_GETARG_TEXT_PP(1));
+
+	if (cache == NULL || cache->relid != relid || strncmp(cache->colname, colname, NAMEDATALEN) != 0)
+	{
+		MemoryContext oldcxt;
+		Relation	rel;
+		AttrNumber	attnum;
+		Form_pg_attribute att;
+		Node	   *expr;
+		Oid			rettype = get_fn_expr_rettype(fcinfo->flinfo);
+
+		rel = try_relation_open(relid, AccessShareLock);
+		if (rel == NULL)
+			ereport(ERROR,
+					(errcode(ERRCODE_UNDEFINED_TABLE),
+					 errmsg("sql_saga: table with OID %u does not exist", relid)));
+		attnum = get_attnum(relid, colname);
+		if (attnum <= 0 || TupleDescAttr(RelationGetDescr(rel), attnum - 1)->attisdropped)
+			ereport(ERROR,
+					(errcode(ERRCODE_UNDEFINED_COLUMN),
+					 errmsg("sql_saga: column \"%s\" of table \"%s\" does not exist",
+							colname, RelationGetRelationName(rel))));
+		att = TupleDescAttr(RelationGetDescr(rel), attnum - 1);
+		if (getBaseType(att->atttypid) != getBaseType(rettype))
+			ereport(ERROR,
+					(errcode(ERRCODE_DATATYPE_MISMATCH),
+					 errmsg("sql_saga: column \"%s\" is of type %s, not %s",
+							colname, format_type_be(att->atttypid), format_type_be(rettype))));
+		if (pg_class_aclcheck(relid, GetUserId(), ACL_INSERT) != ACLCHECK_OK
+			&& pg_attribute_aclcheck(relid, attnum, GetUserId(), ACL_INSERT) != ACLCHECK_OK)
+			ereport(ERROR,
+					(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
+					 errmsg("sql_saga: permission denied to insert column \"%s\" of table \"%s\"",
+							colname, RelationGetRelationName(rel))));
+
+		if (cache != NULL && cache->estate != NULL)
+			FreeExecutorState(cache->estate);
+		oldcxt = MemoryContextSwitchTo(fcinfo->flinfo->fn_mcxt);
+		cache = (ColumnDefaultCache *) palloc0(sizeof(ColumnDefaultCache));
+		cache->relid = relid;
+		strlcpy(cache->colname, colname, NAMEDATALEN);
+		get_typlenbyval(att->atttypid, &cache->typlen, &cache->typbyval);
+		expr = (att->attgenerated == '\0') ? build_column_default(rel, attnum) : NULL;
+		if (expr != NULL)
+		{
+			cache->estate = CreateExecutorState();
+			cache->exprstate = ExecPrepareExpr((Expr *) expr, cache->estate);
+		}
+		MemoryContextSwitchTo(oldcxt);
+		fcinfo->flinfo->fn_extra = cache;
+		relation_close(rel, AccessShareLock);
+	}
+
+	if (cache->exprstate == NULL)
+		PG_RETURN_NULL();
+	econtext = GetPerTupleExprContext(cache->estate);
+	ResetExprContext(econtext);
+	value = ExecEvalExprSwitchContext(cache->exprstate, econtext, &isnull);
+	if (isnull)
+		PG_RETURN_NULL();
+	/* The value lives in the cached per-tuple context, reset on the next call: hand the caller its own copy. */
+	PG_RETURN_DATUM(datumCopy(value, cache->typbyval, cache->typlen));
+}
+
+/*
  * The role a management function acts for (1.4, review round 2, R2).
  *
  * PostgreSQL authorizes ALTER TABLE, CREATE TRIGGER and ADD CONSTRAINT against the current user at the moment of the

@@ -1,0 +1,15 @@
+\set ECHO none
+\set QUIET 0
+\set VERBOSITY terse
+\echo '==== Four rows; the three new ones (entity 1 added time, entity 2 founding and later slice) each draw a ref and a'
+==== Four rows; the three new ones (entity 1 added time, entity 2 founding and later slice) each draw a ref and a
+\echo '==== token of their own and take house H1, both planners'
+==== token of their own and take house H1, both planners
+TABLE kd_app.result ORDER BY planner;
+ planner |                                  outcome                                   
+---------+----------------------------------------------------------------------------
+ native  | 4 rows; new time: 3 refs drawn, 3 distinct; house H1; 3 tokens, 3 distinct
+ plpgsql | 4 rows; new time: 3 refs drawn, 3 distinct; house H1; 3 tokens, 3 distinct
+(2 rows)
+
+\set ECHO none

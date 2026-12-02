@@ -3350,6 +3350,8 @@ else
 sql_saga.__internal_current_view_now(oid,regtype)"
     if ! version_lt "$NEW_VERSION" 1.16 && version_lt "$BASELINE_VERSION" 1.16; then NEW_PUBLIC_HELPERS="$NEW_PUBLIC_HELPERS
 sql_saga.__internal_column_defaults(oid,text[])"; fi
+    if ! version_lt "$NEW_VERSION" 1.17 && version_lt "$BASELINE_VERSION" 1.17; then NEW_PUBLIC_HELPERS="$NEW_PUBLIC_HELPERS
+sql_saga.__internal_column_default(oid,text,anyelement)"; fi
     [ "$BASELINE_VERSION" = 1.0 ] && NEW_PUBLIC_HELPERS="$NEW_PUBLIC_HELPERS
 sql_saga.__internal_deny_history(oid)
 sql_saga.__internal_history_copy_name(name)
@@ -3848,6 +3850,32 @@ INSERT INTO nd_src VALUES (1, 1, 'a', '2023-07-01', '2023-10-01');"
     assert_integrity "$ND_DB"
 fi
 
+# 1.17: temporal_merge inserts new time with each column DEFAULT as PostgreSQL bound it (hug kgv6rm). Before, the
+# executor spliced the default's text into its INSERT and re-parsed it under its own search_path, so a default naming a
+# function by a name only the caller's path resolves failed; and a nullable column with a volatile default was stored NULL.
+if ! version_lt "$NEW_VERSION" 1.17; then
+    section "$BASELINE_VERSION temporal_merge INSERT uses the bound column defaults after the update to $NEW_VERSION" "expected RED"
+    KD_DB=${PREFIX}_bounddefault117
+    v13_db "$KD_DB" "CREATE SCHEMA kd_lib;
+CREATE SEQUENCE kd_lib.ref_seq;
+CREATE FUNCTION kd_lib.next_ref() RETURNS integer LANGUAGE sql VOLATILE AS \$\$ SELECT nextval('kd_lib.ref_seq')::integer \$\$;
+SET search_path TO kd_lib, public;
+CREATE TABLE public.kd (id integer NOT NULL, name text NOT NULL, ref integer NOT NULL DEFAULT next_ref(), token text DEFAULT md5(random()::text), valid_range daterange NOT NULL, valid_from date, valid_until date);
+RESET search_path;
+SELECT sql_saga.add_era('public.kd', 'valid_range', valid_from_column_name => 'valid_from', valid_until_column_name => 'valid_until');
+SELECT sql_saga.add_unique_key('public.kd', ARRAY['id']::name[], key_type => 'primary');
+CREATE TABLE public.kd_src (row_id integer, id integer, name text, valid_from date, valid_until date);
+INSERT INTO public.kd_src VALUES (1, 1, 'a', '2023-01-01', '2024-01-01'), (2, 2, 'b', '2023-01-01', '2024-01-01');"
+    v13_restart "$KD_DB"
+    check "update succeeds" "" "$(q "$KD_DB" "ALTER EXTENSION sql_saga UPDATE TO '$NEW_VERSION'" | grep -m1 '^ERROR')"
+    for KD_PLANNER in false true; do
+        KD_MERGE="SET search_path = kd_lib, public; SET sql_saga.temporal_merge.use_plpgsql_planner = $KD_PLANNER; BEGIN; CALL sql_saga.temporal_merge(target_table => 'public.kd', source_table => 'public.kd_src'); SELECT count(DISTINCT ref) || ' refs, ' || count(DISTINCT token) || ' tokens' FROM public.kd; ROLLBACK"
+        check "use_plpgsql_planner=$KD_PLANNER: two new entities draw their own ref and token" "2 refs, 2 tokens" \
+            "$(q "$KD_DB" "$KD_MERGE" 2>&1 | grep -v '^\(SET\|BEGIN\|CALL\|ROLLBACK\)$' | grep -m1 -E 'refs|ERROR')"
+    done
+    assert_integrity "$KD_DB"
+fi
+
 # 1.14: a disabled era synchronization trigger (valid_from/valid_until stop following the range column) refuses the
 # update by name, with its repair; the preflight lists it. Before, check_integrity said nothing.
 if ! version_lt "$NEW_VERSION" 1.14; then
@@ -3987,6 +4015,8 @@ else
         if ! version_lt "$NEW_VERSION" 1.9 && version_lt "$BASELINE_VERSION" 1.9; then NEW_ROUTINES="$NEW_ROUTINES sql_saga.provenance_trigger() sql_saga.set_era_provenance_columns(regclass,name,name[])"; fi
         # 1.16 adds the column defaults helper both temporal_merge planners call as the merging role (hug 4e3hxk).
         if ! version_lt "$NEW_VERSION" 1.16 && version_lt "$BASELINE_VERSION" 1.16; then NEW_ROUTINES="$NEW_ROUTINES sql_saga.__internal_column_defaults(oid,text[])"; fi
+        # 1.17 adds the per-row column default the temporal_merge INSERT calls as the merging role (hug kgv6rm).
+        if ! version_lt "$NEW_VERSION" 1.17 && version_lt "$BASELINE_VERSION" 1.17; then NEW_ROUTINES="$NEW_ROUTINES sql_saga.__internal_column_default(oid,text,anyelement)"; fi
         # 1.9 replaces add_era's 13-argument signature by the 14-argument one (provenance_columns); a pristine
         # baseline's entries move to the new signature unchanged (the update refuses any other privilege set).
         if ! version_lt "$NEW_VERSION" 1.9 && version_lt "$BASELINE_VERSION" 1.9; then

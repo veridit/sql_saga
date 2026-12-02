@@ -758,10 +758,12 @@ fn build_column_list_cte_query(
             (SELECT string_agg(format('%I', cfi.attname), ', ' ORDER BY cfi.attnum) FROM cols_for_insert cfi WHERE {vf_is_distinct} AND {vu_is_distinct}),
             (SELECT string_agg(
                 CASE
-                    WHEN cfi.attnotnull AND cfi.atthasdef THEN
-                        format('COALESCE(jpr_all.%1$I, %2$s)',
+                    WHEN cfi.atthasdef THEN
+                        -- A column the payload does not give takes its DEFAULT, drawn per row from the bound expression (hug kgv6rm).
+                        format('CASE WHEN (p.entity_keys || p.data) ? %1$L%2$s THEN jpr_all.%1$I ELSE sql_saga.__internal_column_default(%3$s::oid, %1$L, (NULL::%4$s).%1$I) END',
                             cfi.attname,
-                            pg_get_expr(ad.adbin, ad.adrelid)
+                            CASE WHEN cfi.attnotnull THEN format(' AND (p.entity_keys || p.data)->%L <> ''null''::jsonb', cfi.attname) ELSE '' END,
+                            {target_oid}, {target_oid}::oid::regclass::text
                         )
                     ELSE
                         format('jpr_all.%I', cfi.attname)
@@ -774,10 +776,13 @@ fn build_column_list_cte_query(
              WHERE {vf_is_distinct} AND {vu_is_distinct}),
             (SELECT string_agg(
                 CASE
-                    WHEN cfi.attnotnull AND cfi.atthasdef THEN
-                        format('COALESCE(%s, %s)',
+                    WHEN cfi.atthasdef THEN
+                        -- A column the payload does not give takes its DEFAULT, drawn per row from the bound expression (hug kgv6rm).
+                        format('CASE WHEN s.full_data ? %L%s THEN %s ELSE sql_saga.__internal_column_default(%s::oid, %L, (NULL::%s).%I) END',
+                            cfi.attname,
+                            CASE WHEN cfi.attnotnull THEN format(' AND s.full_data->%L <> ''null''::jsonb', cfi.attname) ELSE '' END,
                             CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cfi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', {target_oid}::oid::regclass::text, cfi.attname, cfi.attname, cfi.attname) ELSE format('(s.full_data->>%L)::%s', cfi.attname, format_type(cfi.atttypid, -1)) END,
-                            pg_get_expr(ad.adbin, ad.adrelid)
+                            {target_oid}, cfi.attname, {target_oid}::oid::regclass::text, cfi.attname
                         )
                     ELSE
                         CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cfi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', {target_oid}::oid::regclass::text, cfi.attname, cfi.attname, cfi.attname) ELSE format('(s.full_data->>%L)::%s', cfi.attname, format_type(cfi.atttypid, -1)) END
@@ -791,10 +796,13 @@ fn build_column_list_cte_query(
             (SELECT string_agg(format('%I', cffi.attname), ', ' ORDER BY cffi.attnum) FROM cols_for_founding_insert cffi WHERE {cffi_vf_is_distinct} AND {cffi_vu_is_distinct}),
             (SELECT string_agg(
                 CASE
-                    WHEN cffi.attnotnull AND cffi.atthasdef THEN
-                        format('COALESCE(%s, %s)',
+                    WHEN cffi.atthasdef THEN
+                        -- A column the payload does not give takes its DEFAULT, drawn per row from the bound expression (hug kgv6rm).
+                        format('CASE WHEN s.full_data ? %L%s THEN %s ELSE sql_saga.__internal_column_default(%s::oid, %L, (NULL::%s).%I) END',
+                            cffi.attname,
+                            CASE WHEN cffi.attnotnull THEN format(' AND s.full_data->%L <> ''null''::jsonb', cffi.attname) ELSE '' END,
                             CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cffi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', {target_oid}::oid::regclass::text, cffi.attname, cffi.attname, cffi.attname) ELSE format('(s.full_data->>%L)::%s', cffi.attname, format_type(cffi.atttypid, -1)) END,
-                            pg_get_expr(ad.adbin, ad.adrelid)
+                            {target_oid}, cffi.attname, {target_oid}::oid::regclass::text, cffi.attname
                         )
                     ELSE
                         CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cffi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', {target_oid}::oid::regclass::text, cffi.attname, cffi.attname, cffi.attname) ELSE format('(s.full_data->>%L)::%s', cffi.attname, format_type(cffi.atttypid, -1)) END

@@ -136,6 +136,19 @@ LANGUAGE c STRICT STABLE SECURITY INVOKER;
 
 GRANT EXECUTE ON FUNCTION sql_saga.__internal_column_defaults(oid, text[]) TO PUBLIC;
 
+/*
+ * The DEFAULT of one column, drawn per call from the expression PostgreSQL bound (hug kgv6rm): temporal_merge's INSERT
+ * of new time uses it for a column with a DEFAULT that its payload does not give, as a plain INSERT would, never
+ * re-parsing the default's text under some search_path. type_hint (NULL::<column type>) only fixes the result type.
+ * VOLATILE, SECURITY INVOKER, refuses a column the caller may not INSERT; PUBLIC like __internal_column_defaults.
+ */
+CREATE OR REPLACE FUNCTION sql_saga.__internal_column_default(table_oid oid, column_name text, type_hint anyelement)
+RETURNS anyelement
+AS 'sql_saga', 'column_default'
+LANGUAGE c VOLATILE SECURITY INVOKER;
+
+GRANT EXECUTE ON FUNCTION sql_saga.__internal_column_default(oid, text, anyelement) TO PUBLIC;
+
 -- 1.4 (review finding F3): the API functions are SECURITY DEFINER and change user tables as the extension owner, so
 -- each first requires the role that called it (the outer user) to own the table, and a foreign key REFERENCES on the
 -- referenced table, as the native commands do. Private: only sql_saga's own functions call them.

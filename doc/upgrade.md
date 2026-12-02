@@ -101,6 +101,20 @@ stops at an older release; a later plain update continues from there. Exercise
 application reads and writes before reopening writers. Repeat for every database
 that contains the extension.
 
+## What changes in 1.17
+
+1.17 fixes how `temporal_merge` fills column defaults when it inserts. The update has no
+catalog change and nothing to prepare.
+
+**An INSERT of new time uses each column DEFAULT as PostgreSQL bound it.** A column with a
+DEFAULT that the merge's payload does not give takes the value its default gives for that
+row, as a plain INSERT would. Before, the INSERT re-parsed the default's text under its own
+search_path, so a default calling a function by a name only the table creator's path
+resolved failed with "function ... does not exist"; and a nullable column with a volatile
+default (`DEFAULT md5(random()::text)`) was stored NULL. The default is drawn by the new
+helper `sql_saga.__internal_column_default`, which PUBLIC may execute (SECURITY INVOKER,
+columns the caller may INSERT only).
+
 ## What changes in 1.16
 
 1.16 changes what `temporal_merge` writes for columns the source does not give. The update

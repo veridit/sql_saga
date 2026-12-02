@@ -674,10 +674,12 @@ BEGIN
             -- NOT NULL DEFAULT columns need COALESCE because jsonb_populate_record returns NULL for missing keys.
             (SELECT string_agg(
                 CASE
-                    WHEN cfi.attnotnull AND cfi.atthasdef THEN
-                        format('COALESCE(jpr_all.%1$I, %2$s)',
+                    WHEN cfi.atthasdef THEN
+                        -- A column the payload does not give takes its DEFAULT, drawn per row from the bound expression (hug kgv6rm).
+                        format('CASE WHEN (p.entity_keys || p.data) ? %1$L%2$s THEN jpr_all.%1$I ELSE sql_saga.__internal_column_default(%3$s::oid, %1$L, (NULL::%4$s).%1$I) END',
                             cfi.attname,
-                            pg_get_expr(ad.adbin, ad.adrelid)
+                            CASE WHEN cfi.attnotnull THEN format(' AND (p.entity_keys || p.data)->%L <> ''null''::jsonb', cfi.attname) ELSE '' END,
+                            temporal_merge_execute.target_table::oid, v_target_table_ident
                         )
                     ELSE
                         format('jpr_all.%I', cfi.attname)
@@ -692,10 +694,13 @@ BEGIN
                 -- For NOT NULL DEFAULT columns, we must coalesce missing payload values with the DB default expression.
                 -- This allows us to include the column in the INSERT (for payload preservation) without risking NULL violation.
                 CASE
-                    WHEN cfi.attnotnull AND cfi.atthasdef THEN
-                        format('COALESCE(%s, %s)',
+                    WHEN cfi.atthasdef THEN
+                        -- A column the payload does not give takes its DEFAULT, drawn per row from the bound expression (hug kgv6rm).
+                        format('CASE WHEN s.full_data ? %L%s THEN %s ELSE sql_saga.__internal_column_default(%s::oid, %L, (NULL::%s).%I) END',
+                            cfi.attname,
+                            CASE WHEN cfi.attnotnull THEN format(' AND s.full_data->%L <> ''null''::jsonb', cfi.attname) ELSE '' END,
                             CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cfi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', v_target_table_ident, cfi.attname, cfi.attname, cfi.attname) ELSE format('(s.full_data->>%L)::%s', cfi.attname, format_type(cfi.atttypid, -1)) END,
-                            pg_get_expr(ad.adbin, ad.adrelid)
+                            temporal_merge_execute.target_table::oid, cfi.attname, v_target_table_ident, cfi.attname
                         )
                     ELSE
                         CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cfi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', v_target_table_ident, cfi.attname, cfi.attname, cfi.attname) ELSE format('(s.full_data->>%L)::%s', cfi.attname, format_type(cfi.atttypid, -1)) END
@@ -710,10 +715,13 @@ BEGIN
             (SELECT string_agg(
                 -- Same logic for founding inserts: Coalesce with default if NOT NULL and has default.
                 CASE
-                    WHEN cffi.attnotnull AND cffi.atthasdef THEN
-                        format('COALESCE(%s, %s)',
+                    WHEN cffi.atthasdef THEN
+                        -- A column the payload does not give takes its DEFAULT, drawn per row from the bound expression (hug kgv6rm).
+                        format('CASE WHEN s.full_data ? %L%s THEN %s ELSE sql_saga.__internal_column_default(%s::oid, %L, (NULL::%s).%I) END',
+                            cffi.attname,
+                            CASE WHEN cffi.attnotnull THEN format(' AND s.full_data->%L <> ''null''::jsonb', cffi.attname) ELSE '' END,
                             CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cffi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', v_target_table_ident, cffi.attname, cffi.attname, cffi.attname) ELSE format('(s.full_data->>%L)::%s', cffi.attname, format_type(cffi.atttypid, -1)) END,
-                            pg_get_expr(ad.adbin, ad.adrelid)
+                            temporal_merge_execute.target_table::oid, cffi.attname, v_target_table_ident, cffi.attname
                         )
                     ELSE
                         CASE WHEN (SELECT b.typcategory IN ('A', 'C') OR b.oid IN ('json'::regtype, 'jsonb'::regtype) FROM pg_catalog.pg_type AS t JOIN pg_catalog.pg_type AS b ON b.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END WHERE t.oid = cffi.atttypid) THEN format('(pg_catalog.jsonb_populate_record(NULL::%s, pg_catalog.jsonb_build_object(%L, s.full_data->%L))).%I', v_target_table_ident, cffi.attname, cffi.attname, cffi.attname) ELSE format('(s.full_data->>%L)::%s', cffi.attname, format_type(cffi.atttypid, -1)) END
