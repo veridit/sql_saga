@@ -31,7 +31,7 @@ Sites: src/2l_temporal_merge_execute.sql three CASE WHEN attnotnull AND atthasde
 
 ## Acceptance
 - [x] A regression test with a default function in another schema, unqualified at creation, passes on both planners and both executors
-- [ ] Red on v1.15
+- [x] Red on v1.15
 
 ## Notes
 
@@ -39,5 +39,6 @@ Same site, second symptom (found with 4e3hxk test 169): a NULLABLE column whose 
 
 
 check 1: 44f6114: test 170 (default next_ref() unqualified from schema kd_lib, merge under search_path kd_lib, public; plus nullable md5(random()) default; founding slice, later slice, new time of existing entity) green on both planners and both executors (native executor cache + PL/pgSQL executor via test-plpgsql 154/154).
+check 2: Test 170 red on master before the fix ('function next_ref() does not exist', then '0 tokens' for nullable volatile); upgrade gate RED on 1.16 code (both planners: function next_ref() does not exist), GREEN on 1.17.
 ## History
 - 2026-12-02T01:24 todo -> doing/active (take)
