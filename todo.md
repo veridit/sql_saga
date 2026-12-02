@@ -5,6 +5,17 @@ The record of finished work, newest first. Open work is tracked with hug tasks (
 
 # Done
 
+## 2026-12-02: Version 1.17, temporal_merge INSERT uses the bound column defaults (tag v1.17 at 44f6114, CI 46790195090 green; hug kgv6rm)
+
+- A column with a DEFAULT that the merge's payload does not give takes, per inserted row, the value its bound default
+  expression gives, as a plain INSERT does (C helper sql_saga.__internal_column_default, SECURITY INVOKER, PUBLIC).
+  Before, the executor re-parsed the default's text under its own search_path, so a default calling an unqualified
+  function from another schema failed ('function next_ref() does not exist'), and a nullable volatile default was
+  stored NULL. Test 170; upgrade gate RED on 1.16 code.
+- Acceptance: fast 155/155, PL/pgSQL 154/154, native 8/8, isolation 4/4, upgrade matrix 17/17 GREEN (7,050 checks),
+  restore 25/25, two archive builds byte-identical to the install (05ae141c..., ded07266...). Benchmark 112,
+  three interleaved pairs in one session: SEED 8.07-8.74 s vs 7.92-8.91 s, UPDATE 4.62-4.84 s vs 4.55-5.23 s.
+
 ## 2026-12-02: Version 1.16, columns the source does not give (tag v1.16 at 2f4657e, CI 46779333744 green; hug y7hbe9, 4e3hxk)
 
 - A column the source does not have keeps the target's value in every mode; a NULL source column is a value for
