@@ -43,6 +43,7 @@ Design: C helper sql_saga.__internal_column_defaults(oid,text[]) evaluates the b
 check 3: CI 46779333744 on 2f4657e green, 21/21 jobs (Tests incl. 060 PATCH scenarios, PL/pgSQL 153/153, restore, 16 upgrade baselines). Local: fast 154/154, PL/pgSQL 153/153, upgrade matrix 16/16 GREEN 6,589 checks, restore 24/24.
 check 4: Tag v1.16 (annotated 'sql_saga 1.16') at 2f4657e, pushed; release notes in todo.md (71dc... next commit) and doc/upgrade.md 'What changes in 1.16' name this fix; archive builds byte-identical to install (sha 0925a5b5..., f18de9d9...). Cross-swarm DM sent to rabbit 2026-12-02 01:22 UTC with tag, change, Dockerfile pin, 304/307 expectation, and kgv6rm caveat.
 Reflection (open, 2026-12-02, sabertooth): The apply_patch tool resolved relative paths against the main checkout (~/ssb/sql_saga), not the worktree I was working in; caught it from a build error and moved the edits back. Use absolute paths with apply_patch when working in a worktree.
+Correction to check 4: the todo.md release record is commit ffe3445 (not '71dc...'). The tag message itself is the convention 'sql_saga 1.16'; the release notes naming this fix are todo.md (ffe3445) and doc/upgrade.md 'What changes in 1.16' (2f4657e). Rabbit has been told; StatBus confirmation of 304/307 is still pending.
 ## History
 - 2026-12-01T22:11 todo -> doing/active (take)
 - 2026-12-02T01:23 doing/active -> done (done); was doing_since: 2026-12-01T22:11
