@@ -30,7 +30,7 @@ Sites: src/2l_temporal_merge_execute.sql three CASE WHEN attnotnull AND atthasde
 ## Depends on
 
 ## Acceptance
-- [ ] A regression test with a default function in another schema, unqualified at creation, passes on both planners and both executors
+- [x] A regression test with a default function in another schema, unqualified at creation, passes on both planners and both executors
 - [ ] Red on v1.15
 
 ## Notes
@@ -38,5 +38,6 @@ Sites: src/2l_temporal_merge_execute.sql three CASE WHEN attnotnull AND atthasde
 Same site, second symptom (found with 4e3hxk test 169): a NULLABLE column whose DEFAULT is volatile (token text DEFAULT md5(random()::text)) is stored NULL when the source does not give it; the executor fills defaults only for NOT NULL columns (COALESCE(payload, <default text>)) and jsonb_populate_record gives NULL for a missing key. Accept: such a column gets a drawn value per row on both planners/executors.
 
 
+check 1: 44f6114: test 170 (default next_ref() unqualified from schema kd_lib, merge under search_path kd_lib, public; plus nullable md5(random()) default; founding slice, later slice, new time of existing entity) green on both planners and both executors (native executor cache + PL/pgSQL executor via test-plpgsql 154/154).
 ## History
 - 2026-12-02T01:24 todo -> doing/active (take)
