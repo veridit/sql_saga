@@ -40,5 +40,6 @@ Same site, second symptom (found with 4e3hxk test 169): a NULLABLE column whose 
 
 check 1: 44f6114: test 170 (default next_ref() unqualified from schema kd_lib, merge under search_path kd_lib, public; plus nullable md5(random()) default; founding slice, later slice, new time of existing entity) green on both planners and both executors (native executor cache + PL/pgSQL executor via test-plpgsql 154/154).
 check 2: Test 170 red on master before the fix ('function next_ref() does not exist', then '0 tokens' for nullable volatile); upgrade gate RED on 1.16 code (both planners: function next_ref() does not exist), GREEN on 1.17.
+check 2: Test 170 red on master before 44f6114 ('function next_ref() does not exist'; nullable volatile 0 tokens); the executor default code was unchanged from v1.15 through v1.16 (git log -L on the three sites). Upgrade gate RED on 1.16 code, GREEN on 1.17. CI 46790195090 on 44f6114 green, 22/22 jobs (17 upgrade baselines incl. 1.16), wall 43 min.
 ## History
 - 2026-12-02T01:24 todo -> doing/active (take)
