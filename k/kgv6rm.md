@@ -1,15 +1,18 @@
 ---
 id: kgv6rm
 title: "temporal_merge INSERT re-parses column DEFAULT text under its own search_path"
-state: todo
+state: "doing"
 type: feature
 priority: ""
-assignee: []
+assignee: ["sabertooth"]
 labels: []
 group: ""
 rank: "zzzzzzzy"
 created: 2026-12-02
 updated: 2026-12-02
+doing_since: "2026-12-02T01:24"
+stage: "active"
+model: "claude-opus"
 ---
 
 ## Goal
@@ -33,3 +36,7 @@ Sites: src/2l_temporal_merge_execute.sql three CASE WHEN attnotnull AND atthasde
 ## Notes
 
 Same site, second symptom (found with 4e3hxk test 169): a NULLABLE column whose DEFAULT is volatile (token text DEFAULT md5(random()::text)) is stored NULL when the source does not give it; the executor fills defaults only for NOT NULL columns (COALESCE(payload, <default text>)) and jsonb_populate_record gives NULL for a missing key. Accept: such a column gets a drawn value per row on both planners/executors.
+
+
+## History
+- 2026-12-02T01:24 todo -> doing/active (take)
