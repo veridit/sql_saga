@@ -1,0 +1,33 @@
+---
+id: kgv6rm
+title: "temporal_merge INSERT re-parses column DEFAULT text under its own search_path"
+state: todo
+type: feature
+priority: ""
+assignee: []
+labels: []
+group: ""
+rank: "zzzzzzzy"
+created: 2026-12-02
+updated: 2026-12-02
+---
+
+## Goal
+temporal_merge inserts new time with each column DEFAULT as PostgreSQL bound it, whatever the search_path.
+
+## Purpose
+The executor splices pg_get_expr(adbin) text into COALESCE(payload, <default text>) and runs it with search_path = <target schema>, public. A default naming a function in another schema unqualified fails: 'function next_ref() does not exist'. Found while fixing 4e3hxk; present on master before it.
+
+## Principle
+Never re-parse stored expression text under another path; leave the column out of the INSERT so PostgreSQL applies its own default, or evaluate the bound expression. No search_path tricks.
+
+## Details
+Sites: src/2l_temporal_merge_execute.sql three CASE WHEN attnotnull AND atthasdef branches (~677, 695, 713) and native/src/executor_cache.rs build_column_list_cte_query (same three). Repro: CREATE SCHEMA lib, app; lib.next_ref() volatile; SET search_path = lib, app; app.t(ref int NOT NULL DEFAULT next_ref()); merge a new entity without ref.
+
+## Depends on
+
+## Acceptance
+- [ ] A regression test with a default function in another schema, unqualified at creation, passes on both planners and both executors
+- [ ] Red on v1.15
+
+## Notes
