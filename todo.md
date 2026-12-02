@@ -5,6 +5,21 @@ The record of finished work, newest first. Open work is tracked with hug tasks (
 
 # Done
 
+## 2026-12-02: Version 1.16, columns the source does not give (tag v1.16 at 2f4657e, CI 46779333744 green; hug y7hbe9, 4e3hxk)
+
+- A column the source does not have keeps the target's value in every mode; a NULL source column is a value for
+  UPSERT/REPLACE and kept by PATCH. The PL/pgSQL planner matches the native one (y7hbe9, test 168).
+- New time takes the column defaults its INSERT stores, so an added stretch equal to its neighbour coalesces with it
+  (4e3hxk, StatBus dbmsxy tests 304/307): C helper sql_saga.__internal_column_defaults (SECURITY INVOKER, PUBLIC,
+  non-volatile defaults of insertable columns only), used by both planners; test 169, upgrade gate RED on 1.15 code.
+- The PL/pgSQL planner is kept as a test oracle (6qhssr): make test-plpgsql and its CI job; per-role plan cache (js3wx3).
+- CI runs as 21 parallel jobs, the upgrade check one job per released baseline: about 14 min instead of 86 (frb2e9).
+- Acceptance: fast 154/154, PL/pgSQL 153/153, native 8/8, isolation 4/4, upgrade matrix 16/16 GREEN (6,589 checks),
+  restore 24/24, two archive builds byte-identical to the install. Benchmark 112 unchanged (same session: SEED
+  8.07-8.23 s vs 8.08-8.21 s, UPDATE 4.53-4.54 s vs 4.52-4.68 s).
+- Found and filed, not in 1.16: kgv6rm (the executor re-parses DEFAULT text under its own search_path; a nullable
+  volatile default is stored NULL on new time).
+
 ## 2026-11-25: Version 1.15, temporal_merge correctness (tag v1.15 at 7011af1, CI 45538893307 green; hug pj849j: 7rzgv5, rtwrp6, 2hxkwx, aqqsgb, xb9v0m, mfky60, 40nwvn, t8b97s, 9qjh32, 4h7png, bjd8v7)
 
 - Delete modes: DELETE_MISSING_TIMELINE deletes all uncovered time of a source entity (rtwrp6);
