@@ -31,3 +31,5 @@ Sites: src/2l_temporal_merge_execute.sql three CASE WHEN attnotnull AND atthasde
 - [ ] Red on v1.15
 
 ## Notes
+
+Same site, second symptom (found with 4e3hxk test 169): a NULLABLE column whose DEFAULT is volatile (token text DEFAULT md5(random()::text)) is stored NULL when the source does not give it; the executor fills defaults only for NOT NULL columns (COALESCE(payload, <default text>)) and jsonb_populate_record gives NULL for a missing key. Accept: such a column gets a drawn value per row on both planners/executors.
